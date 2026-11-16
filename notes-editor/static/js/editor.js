@@ -14,6 +14,7 @@ window.NotesEditor = (function () {
   var toolbarDetailsBtn = null;
   var toolbarDeleteBtn = null;
   var toolbarDivider = null;
+  var toolbarBlockFormatEls = [];
   var toolbarCopyMode = false;
   var history = [];
   var historyIndex = -1;
@@ -86,6 +87,7 @@ window.NotesEditor = (function () {
   var ICON_LINK_EDIT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>';
   // Same glyph as the toolbar's existing "複製原始碼" button, for a consistent
   // copy icon across the app.
+  var ICON_ORDERED_LIST = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 6h11M10 12h11M10 18h11"/><text x="1.5" y="8" font-size="7" font-family="sans-serif" fill="currentColor" stroke="none">1</text><text x="1.5" y="14" font-size="7" font-family="sans-serif" fill="currentColor" stroke="none">2</text><text x="1.5" y="20" font-size="7" font-family="sans-serif" fill="currentColor" stroke="none">3</text></svg>';
   var ICON_COPY = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>';
   var ICON_CHECK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
   var ICON_CUT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><path d="M8.5 7.5 20 19M20 5 8.5 16.5"/></svg>';
@@ -147,6 +149,7 @@ window.NotesEditor = (function () {
     { label: 'H3', cmd: 'heading3', title: '標題 3', style: 'font-weight:700;' },
     { label: '"', cmd: 'quote', title: '引用', style: 'font-weight:700;' },
     { icon: ICON_BULLET_LIST, cmd: 'bulletList', title: '項目符號清單', style: '' },
+    { icon: ICON_ORDERED_LIST, cmd: 'orderedList', title: '編號清單', style: '' },
     { icon: ICON_CLEAR, cmd: 'clear', title: '清除格式', style: '' },
     { icon: ICON_LINK, cmd: 'link', title: '連結', style: '' },
   ];
@@ -3068,6 +3071,13 @@ window.NotesEditor = (function () {
     // path). Clearing it keeps the only visible selection UI as our own
     // block-level highlight.
     window.getSelection().removeAllRanges();
+    // A drag that began inside a code block's <textarea> keeps extending that
+    // textarea's own (separate) selection, which window.getSelection() doesn't
+    // cover; collapse it so only the block highlight remains.
+    var activeEl = document.activeElement;
+    if (activeEl && activeEl.tagName === 'TEXTAREA' && container.contains(activeEl)) {
+      activeEl.setSelectionRange(activeEl.selectionEnd, activeEl.selectionEnd);
+    }
     showBlockSelectionCopyBtn(startId, endId);
   }
 
@@ -3175,6 +3185,60 @@ window.NotesEditor = (function () {
     if (toolbarDivider) {
       toolbarDivider.hidden = !on;
     }
+    toolbarBlockFormatEls.forEach(function (el) {
+      el.hidden = !on;
+    });
+  }
+
+  var BLOCK_FORMAT_CMDS = ['heading1', 'heading2', 'heading3', 'quote', 'bulletList', 'orderedList'];
+  var TEXT_BLOCK_TYPES = ['paragraph', 'list_item', 'ordered_item', 'checklist_item', 'heading', 'quote'];
+
+  // Applies a heading / quote / list format to every text block inside the
+  // block selection (code, tables, images etc. are left alone). Heading and
+  // quote toggle back to plain text when all targets already have that format.
+  function applyBlockSelectionFormat(cmd) {
+    if (!blockSelectionRange) {
+      return;
+    }
+    var startId = blockSelectionRange.startId;
+    var endId = blockSelectionRange.endId;
+    var seq = flattenVisibleBlocks(blocks, []);
+    var startIdx = seq.findIndex(function (b) { return b._id === startId; });
+    var endIdx = seq.findIndex(function (b) { return b._id === endId; });
+    if (startIdx === -1 || endIdx === -1) {
+      return;
+    }
+    var targets = seq.slice(Math.min(startIdx, endIdx), Math.max(startIdx, endIdx) + 1).filter(function (b) {
+      return TEXT_BLOCK_TYPES.indexOf(b.type) !== -1;
+    });
+    if (!targets.length) {
+      return;
+    }
+    var type = 'list_item';
+    var level = 0;
+    if (cmd === 'heading1' || cmd === 'heading2' || cmd === 'heading3') {
+      type = 'heading';
+      level = Number(cmd.slice(-1));
+    } else if (cmd === 'quote') {
+      type = 'quote';
+    } else if (cmd === 'orderedList') {
+      type = 'ordered_item';
+    }
+    var allSame = targets.every(function (b) { return b.type === type && b.level === level; });
+    if (allSame && (type === 'heading' || type === 'quote')) {
+      type = 'list_item';
+      level = 0;
+    }
+    targets.forEach(function (b) {
+      if (type === 'heading') {
+        b.text = window.NotesMarkdown.stripFontSizeMarkup(b.text || '');
+      }
+      b.type = type;
+      b.level = level;
+    });
+    render();
+    commitChange(true);
+    setBlockSelectionRange(startId, endId);
   }
 
   function showBlockSelectionCopyBtn(startId, endId) {
@@ -4274,6 +4338,40 @@ window.NotesEditor = (function () {
     toolbarDivider.hidden = true;
     floatingToolbar.appendChild(toolbarDivider);
 
+    // Block-level formats (heading / quote / lists) applied to every selected
+    // text block at once, mirroring what a single-block selection offers.
+    toolbarBlockFormatEls = [];
+    INLINE_BUTTONS.forEach(function (b) {
+      if (BLOCK_FORMAT_CMDS.indexOf(b.cmd) === -1) {
+        return;
+      }
+      var fbtn = document.createElement('button');
+      fbtn.type = 'button';
+      fbtn.className = 'inline-toolbar-btn';
+      fbtn.style.cssText = b.style;
+      if (b.icon) {
+        fbtn.innerHTML = b.icon;
+      } else {
+        fbtn.textContent = b.label;
+      }
+      fbtn.title = b.title;
+      fbtn.hidden = true;
+      fbtn.addEventListener('mousedown', function (e) {
+        e.preventDefault();
+      });
+      fbtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        applyBlockSelectionFormat(b.cmd);
+      });
+      floatingToolbar.appendChild(fbtn);
+      toolbarBlockFormatEls.push(fbtn);
+    });
+    var formatDivider = document.createElement('span');
+    formatDivider.className = 'inline-toolbar-divider';
+    formatDivider.hidden = true;
+    floatingToolbar.appendChild(formatDivider);
+    toolbarBlockFormatEls.push(formatDivider);
+
     // Reuses the same collapse-chevron icon the "details" callout itself
     // shows elsewhere in the app, so this button reads as "turn into that"
     // rather than introducing a new, unrelated glyph.
@@ -4338,6 +4436,8 @@ window.NotesEditor = (function () {
       }
     } else if (cmd === 'bulletList') {
       convertBlockType(block, textEl, 'list_item', 0);
+    } else if (cmd === 'orderedList') {
+      convertBlockType(block, textEl, 'ordered_item', 0);
     } else if (cmd === 'link') {
       var existingLink = findIntersectingLink(textEl, range);
       if (existingLink) {

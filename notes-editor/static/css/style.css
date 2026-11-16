@@ -370,6 +370,14 @@ html, body {
   user-select: none;
 }
 
+/* The code box has its own opaque background, which hides the row tint, so
+   give a block-selected code box a visible accent border and tinted fill. */
+.block-row.block-multi-selected .block-code-wrap {
+  background: #e3e7fb;
+  border-color: #4e5eeb;
+  box-shadow: 0 0 0 2px rgba(78, 94, 235, 0.35);
+}
+
 
 .block-collapse-toggle {
   position: absolute;
