@@ -922,6 +922,24 @@ window.NotesEditor = (function () {
     return null;
   }
 
+  // Nesting depth of a block (0 = top level), used to vary bullet symbols.
+  function getBlockDepth(block, list, depth) {
+    list = list || blocks;
+    depth = depth || 0;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] === block) {
+        return depth;
+      }
+      var found = getBlockDepth(block, list[i].children || [], depth + 1);
+      if (found !== -1) {
+        return found;
+      }
+    }
+    return -1;
+  }
+
+  var BULLET_SYMBOLS = ['•', '◦', '▪'];
+
   function findBlock(list, id) {
     for (var i = 0; i < list.length; i++) {
       if (list[i]._id === id) {
@@ -2690,7 +2708,7 @@ window.NotesEditor = (function () {
     var marker = document.createElement('span');
     marker.className = 'block-bullet';
     if (block.type === 'list_item') {
-      marker.textContent = '•';
+      marker.textContent = BULLET_SYMBOLS[Math.max(0, getBlockDepth(block)) % BULLET_SYMBOLS.length];
     } else {
       marker.className += ' block-bullet-ordered';
       marker.textContent = orderedIndex + '.';
