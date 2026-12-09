@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Uni2Note</title>
+  <rect width="64" height="64" rx="14" fill="#4e5eeb"/>
+  <!-- outline blocks: top-level bullet, nested bullet, top-level bullet -->
+  <circle cx="15" cy="20" r="3.4" fill="#ffffff"/>
+  <rect x="23" y="16.5" width="27" height="7" rx="3.5" fill="#ffffff"/>
+  <circle cx="23" cy="32" r="3.4" fill="none" stroke="#ffffff" stroke-width="2.4"/>
+  <rect x="31" y="28.5" width="19" height="7" rx="3.5" fill="#ffffff" fill-opacity="0.85"/>
+  <circle cx="15" cy="44" r="3.4" fill="#ffffff"/>
+  <rect x="23" y="40.5" width="22" height="7" rx="3.5" fill="#ffffff"/>
+</svg>

@@ -3,14 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Uni2Note｜本機知識筆記</title>
+  <title>本機知識筆記</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
   <div id="app">
     <aside id="sidebar">
       <div id="sidebar-header">
-        <span id="sidebar-brand">Uni2Note</span>
+        <span id="sidebar-brand"><img id="sidebar-logo" src="{{ url_for('static', filename='img/logo.svg') }}" width="24" height="24" alt="">Uni2Note</span>
         <span id="sidebar-actions">
           <button id="btn-new-folder" title="新增資料夾"><img class="btn-icon-img" src="{{ url_for('static', filename='img/new-folder.png') }}" width="36" height="36" alt=""></button>
           <button id="btn-new-note" title="新增筆記"><img class="btn-icon-img" src="{{ url_for('static', filename='img/new-note.png') }}" width="36" height="36" alt=""></button>
