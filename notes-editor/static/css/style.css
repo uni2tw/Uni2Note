@@ -36,6 +36,13 @@ html, body {
   flex-direction: column;
 }
 
+#sidebar-brand {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: var(--text-color);
+}
+
 #sidebar-header {
   flex-shrink: 0;
   display: flex;
