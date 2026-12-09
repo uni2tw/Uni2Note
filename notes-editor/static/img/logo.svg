@@ -1,11 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
   <title>Uni2Note</title>
   <rect width="64" height="64" rx="14" fill="#4e5eeb"/>
-  <!-- outline blocks: top-level bullet, nested bullet, top-level bullet -->
-  <circle cx="15" cy="20" r="3.4" fill="#ffffff"/>
-  <rect x="23" y="16.5" width="27" height="7" rx="3.5" fill="#ffffff"/>
-  <circle cx="23" cy="32" r="3.4" fill="none" stroke="#ffffff" stroke-width="2.4"/>
-  <rect x="31" y="28.5" width="19" height="7" rx="3.5" fill="#ffffff" fill-opacity="0.85"/>
-  <circle cx="15" cy="44" r="3.4" fill="#ffffff"/>
-  <rect x="23" y="40.5" width="22" height="7" rx="3.5" fill="#ffffff"/>
+  <!-- quill: feather vane, with a notch cut into the trailing edge -->
+  <path d="M27 38 C22 28 30 15 53 9 C54 18 51 24 47 26 L50 29 C46 36 38 40 27 38 Z" fill="#ffffff"/>
+  <!-- bare shaft ending in a nib -->
+  <path d="M27 38 L14 52" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none"/>
+  <path d="M10 56 L13 50 L16 53 Z" fill="#ffffff"/>
+  <!-- spine and barbs -->
+  <path d="M27 38 L50 12" stroke="#4e5eeb" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <path d="M33 31 L27 28 M39 24 L33 20 M44 18 L40 14 M36 34 L42 34 M42 29 L46 31" stroke="#4e5eeb" stroke-width="1.6" stroke-linecap="round" fill="none"/>
+  <!-- the line being written -->
+  <path d="M20 57 H52" stroke="#ffffff" stroke-width="3" stroke-linecap="round" fill="none"/>
 </svg>
