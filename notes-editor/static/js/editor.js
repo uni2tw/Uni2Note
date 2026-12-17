@@ -3712,7 +3712,12 @@ window.NotesEditor = (function () {
 
     var idx = list.indexOf(block);
     var ownerIdx = grandList.indexOf(ownerBlock);
+    // The siblings that followed the block stay attached to it as its
+    // children (as in Notion / Word), instead of being left behind under the
+    // old parent, which made the block jump past them.
+    var followingSiblings = list.splice(idx + 1);
     list.splice(idx, 1);
+    block.children = (block.children || []).concat(followingSiblings);
     grandList.splice(ownerIdx + 1, 0, block);
     render();
     focusBlock(id, true);
