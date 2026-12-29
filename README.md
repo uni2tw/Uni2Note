@@ -38,6 +38,30 @@ set PORT=5051
 python app.py
 ```
 
+## 登入與存取 token
+
+所有 `/api/*` 請求都需要 token，包含 localhost。第一次啟動時會產生 `notes-editor/agent.token`（可用環境變數 `AGENT_TOKEN_FILE` 指定其他位置），它已列入 `.gitignore`，請勿分享或提交。
+
+- **瀏覽器**：開啟網頁時貼上 token 一次，之後 90 天內由 cookie 帶入。
+- **Agent／腳本**：帶 `Authorization: Bearer <token>`。
+- **更換 token**：刪除 `agent.token` 後重新啟動，所有瀏覽器需重新登入。
+
+```bash
+curl -H "Authorization: Bearer $(cat notes-editor/agent.token)" http://127.0.0.1:5000/api/tree
+```
+
+```bash
+curl -H "Authorization: Bearer $(cat notes-editor/agent.token)" http://127.0.0.1:5000/api/notes/資料夾/筆記.md/markdown
+```
+
+```bash
+curl -X PUT -H "Authorization: Bearer $(cat notes-editor/agent.token)" --data-binary @new.md http://127.0.0.1:5000/api/notes/資料夾/筆記.md/markdown
+```
+
+中文路徑在網址裡需做 URL 編碼。寫入時可帶 `X-Expected-Updated-At`（值取自讀取回應的 `X-Updated-At`），期間筆記被改過會回 `409`，不會覆蓋。建立新筆記用 `POST /api/nodes`（`{"parent": "", "name": "名稱", "type": "note"}`）。
+
+**要對外開放時**：請放在反向代理後面並使用 HTTPS（代理需送出 `X-Forwarded-Proto: https`），不要設定 `FLASK_DEBUG=1`（除錯器可執行任意程式碼）。內建的是開發用伺服器，登入失敗限流在代理後面是全域計算（5 分鐘內 10 次）。
+
 ## 更多操作說明
 
 完整的快捷鍵、每種區塊的詳細行為、已知限制等，請見 [USAGE.md](notes-editor/USAGE.md)。

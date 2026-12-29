@@ -135,6 +135,37 @@ def save_note_route(note_path):
     return jsonify({'ok': True, 'updated_at': os.path.getmtime(abs_path)})
 
 
+@api_bp.route('/notes/<path:note_path>/markdown', methods=['GET'])
+def get_note_markdown_route(note_path):
+    """The note's raw Markdown, for agents and scripts."""
+    abs_path = _existing_note_abs(note_path)
+    response = current_app.response_class(
+        _read_note_text(abs_path), content_type='text/markdown; charset=utf-8')
+    response.headers['X-Updated-At'] = repr(os.path.getmtime(abs_path))
+    return response
+
+
+@api_bp.route('/notes/<path:note_path>/markdown', methods=['PUT'])
+def save_note_markdown_route(note_path):
+    """Replace the note with the request body (UTF-8 Markdown). Send the
+    X-Updated-At value from GET as X-Expected-Updated-At to get a 409 instead
+    of overwriting a change made in the meantime."""
+    abs_path = _existing_note_abs(note_path)
+    expected = request.headers.get('X-Expected-Updated-At')
+    if expected is not None:
+        current_mtime = os.path.getmtime(abs_path)
+        if expected != repr(current_mtime):
+            return jsonify({'error': 'conflict', 'updated_at': current_mtime}), 409
+    try:
+        text = request.get_data().decode('utf-8-sig')
+    except UnicodeDecodeError:
+        return jsonify({'error': 'body must be UTF-8 text'}), 400
+
+    with open(abs_path, 'w', encoding='utf-8') as f:
+        f.write(text.replace('\r\n', '\n'))
+    return jsonify({'ok': True, 'updated_at': os.path.getmtime(abs_path)})
+
+
 @api_bp.route('/notes/<path:note_path>/images', methods=['POST'])
 def upload_image_route(note_path):
     note_abs = resolve_safe_path(_notes_root(), note_path)

@@ -2,6 +2,7 @@ import os
 
 from flask import Flask, render_template
 
+from .auth import default_token_path, init_auth
 from .config import get_notes_root
 from .routes import api_bp
 
@@ -16,6 +17,8 @@ def create_app():
         template_folder=os.path.join(project_dir, 'templates'),
     )
     app.config['NOTES_ROOT'] = get_notes_root()
+    app.config['AGENT_TOKEN_FILE'] = default_token_path()
+    init_auth(app)
     app.register_blueprint(api_bp)
 
     @app.route('/')

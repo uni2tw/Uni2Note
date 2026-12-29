@@ -3,6 +3,8 @@ import shutil
 import tempfile
 import unittest
 
+from tests.helpers import make_client
+
 
 class VersionApiTests(unittest.TestCase):
     def setUp(self):
@@ -10,8 +12,7 @@ class VersionApiTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.notes_root, ignore_errors=True)
         os.environ['NOTES_ROOT'] = self.notes_root
 
-        from noteapp import create_app
-        self.client = create_app().test_client()
+        _, self.client = make_client(self)
         self.client.post('/api/nodes', json={'parent': '', 'name': 'book', 'type': 'note'})
 
     def tearDown(self):

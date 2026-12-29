@@ -1,6 +1,13 @@
 window.NotesApi = (function () {
   function request(url, options) {
+    // Required by the server on cookie-authenticated writes (CSRF protection).
+    options.headers = Object.assign({ 'X-Requested-With': 'uni2note' }, options.headers);
     return fetch(url, options).then(function (res) {
+      if (res.status === 401) {
+        return window.NotesAuth.login().then(function () {
+          return request(url, options);
+        });
+      }
       if (res.status === 204) {
         return null;
       }

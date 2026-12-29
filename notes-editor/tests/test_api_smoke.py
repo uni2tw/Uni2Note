@@ -4,6 +4,8 @@ import shutil
 import tempfile
 import unittest
 
+from tests.helpers import make_client
+
 
 class ApiSmokeTests(unittest.TestCase):
     def setUp(self):
@@ -11,9 +13,7 @@ class ApiSmokeTests(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.notes_root, ignore_errors=True)
         os.environ['NOTES_ROOT'] = self.notes_root
 
-        from noteapp import create_app
-        self.app = create_app()
-        self.client = self.app.test_client()
+        self.app, self.client = make_client(self)
 
     def tearDown(self):
         del os.environ['NOTES_ROOT']
