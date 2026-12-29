@@ -39,6 +39,12 @@ class OpenApiTests(unittest.TestCase):
         self.client.post('/api/nodes', json={'parent': 'dir', 'name': 'a', 'type': 'note'})
         self.assertEqual(self.client.get('/api/notes/dir%2Fa.md/markdown').status_code, 200)
 
+    def test_spec_is_served_without_a_token(self):
+        response = self.app.test_client().get('/openapi.json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(json.loads(response.data.decode('utf-8')), self.spec)
+        response.close()
+
 
 if __name__ == '__main__':
     unittest.main()

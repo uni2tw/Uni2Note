@@ -51,7 +51,7 @@ python app.py
 
 ### Agent 可用的 API
 
-OpenAPI 規格：[notes-editor/openapi.json](notes-editor/openapi.json)（OpenAPI 3.0）。
+OpenAPI 規格：[notes-editor/openapi.json](notes-editor/openapi.json)（OpenAPI 3.0）。服務啟動後也可從 `/openapi.json` 下載（不需 token）。
 
 帶 `Authorization: Bearer <agent.token>`。掛在子路徑時網址要含前綴（例如 `/note/api/...`），中文路徑需做 URL 編碼。
 

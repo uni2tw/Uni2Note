@@ -1,6 +1,6 @@
 import os
 
-from flask import Flask, render_template
+from flask import Flask, render_template, send_file
 
 from .auth import default_token_path, init_auth
 from .config import get_notes_root
@@ -25,5 +25,11 @@ def create_app():
     @app.route('/')
     def index():
         return render_template('index.html')
+
+    # Public on purpose so agent tools can import it before they have a token;
+    # it only describes the API and holds no note data.
+    @app.route('/openapi.json')
+    def openapi_spec():
+        return send_file(os.path.join(project_dir, 'openapi.json'), mimetype='application/json')
 
     return app
