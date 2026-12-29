@@ -11,7 +11,7 @@ window.NotesAuth = (function () {
     overlay.innerHTML =
       '<div class="modal-backdrop">' +
       '<form class="modal-box">' +
-      '<div class="modal-message">請輸入存取 token（agent.token 的內容）</div>' +
+      '<div class="modal-message">請輸入存取 token（owner.token 的內容）</div>' +
       '<input type="password" class="modal-input" autocomplete="current-password" />' +
       '<div class="auth-error"></div>' +
       '<div class="modal-actions">' +

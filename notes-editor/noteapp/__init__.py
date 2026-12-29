@@ -17,7 +17,8 @@ def create_app():
         template_folder=os.path.join(project_dir, 'templates'),
     )
     app.config['NOTES_ROOT'] = get_notes_root()
-    app.config['AGENT_TOKEN_FILE'] = default_token_path()
+    app.config['OWNER_TOKEN_FILE'] = default_token_path('owner')
+    app.config['AGENT_TOKEN_FILE'] = default_token_path('agent')
     init_auth(app)
     app.register_blueprint(api_bp)
 

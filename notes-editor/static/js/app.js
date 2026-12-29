@@ -482,10 +482,10 @@
       label.className = 'version-label';
       label.textContent = v.label || '(未命名)';
       label.title = v.label || '';
-      if (v.kind === 'backup') {
+      if (v.kind === 'backup' || v.kind === 'agent') {
         var badge = document.createElement('span');
         badge.className = 'version-badge';
-        badge.textContent = '自動備份';
+        badge.textContent = v.kind === 'agent' ? 'agent' : '自動備份';
         label.appendChild(badge);
       }
       var time = document.createElement('div');

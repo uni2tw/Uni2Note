@@ -20,6 +20,14 @@ def _rel(root, abs_path):
     return '' if rel == '.' else rel.replace(os.sep, '/')
 
 
+def _reject_root(root, abs_path):
+    """The notes root itself may never be deleted, moved or renamed. Compared
+    with samefile because several spellings ('.', 'folder/..', and on Windows
+    '...') all resolve to it."""
+    if os.path.exists(abs_path) and os.path.samefile(abs_path, root):
+        raise PathSecurityError('The notes root cannot be deleted or moved')
+
+
 def build_tree(root):
     """Scan the notes root and return a nested list of folder/note nodes.
 
@@ -88,6 +96,7 @@ def delete_node(root, rel_path, images=None):
     the user chose to also remove.
     """
     target_abs = resolve_safe_path(root, rel_path)
+    _reject_root(root, target_abs)
     if os.path.isdir(target_abs):
         shutil.rmtree(target_abs)
         return
@@ -124,6 +133,7 @@ def move_or_rename_node(root, rel_path, new_rel_path):
     NodeConflictError if the destination already exists.
     """
     source_abs = resolve_safe_path(root, rel_path)
+    _reject_root(root, source_abs)
     if not os.path.exists(source_abs):
         raise NodeNotFoundError('Node not found: %r' % (rel_path,))
 

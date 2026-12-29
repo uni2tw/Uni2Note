@@ -1,14 +1,20 @@
 import os
 
-from flask import Blueprint, current_app, jsonify, request, send_file
+from flask import Blueprint, current_app, g, jsonify, request, send_file
 
 from . import markdown_blocks, tree, versions
+from .auth import ROLE_AGENT
 from .pathsafety import PathSecurityError, resolve_safe_path
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
 
 ALLOWED_IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
 MAX_IMAGE_SIZE = 10 * 1024 * 1024  # 10MB
+
+
+def _is_block_list(value):
+    return isinstance(value, list) and all(
+        isinstance(b, dict) and _is_block_list(b.get('children', [])) for b in value)
 
 
 def _safe_upload_filename(original_name):
@@ -115,7 +121,10 @@ def save_note_route(note_path):
     if not os.path.isfile(abs_path):
         return jsonify({'error': 'Note not found: %r' % (note_path,)}), 404
 
-    data = request.get_json(force=True, silent=True) or {}
+    data = request.get_json(force=True, silent=True)
+    # A malformed body must never be read as "no blocks": that empties the note.
+    if not isinstance(data, dict) or not _is_block_list(data.get('blocks')):
+        return jsonify({'error': 'body must be JSON with a "blocks" list'}), 400
 
     expected_updated_at = data.get('expected_updated_at')
     if expected_updated_at is not None:
@@ -123,8 +132,7 @@ def save_note_route(note_path):
         if current_mtime != expected_updated_at:
             return jsonify({'error': 'conflict', 'updated_at': current_mtime}), 409
 
-    blocks = [markdown_blocks.Block.from_dict(b) for b in data.get('blocks', [])]
-    text = markdown_blocks.blocks_to_markdown(blocks)
+    text = _text_from_blocks(data['blocks'])
 
     try:
         with open(abs_path, 'w', encoding='utf-8') as f:
@@ -152,6 +160,9 @@ def save_note_markdown_route(note_path):
     of overwriting a change made in the meantime."""
     abs_path = _existing_note_abs(note_path)
     expected = request.headers.get('X-Expected-Updated-At')
+    # An agent must prove it read the current content before replacing it.
+    if expected is None and g.role == ROLE_AGENT:
+        return jsonify({'error': 'X-Expected-Updated-At header is required'}), 428
     if expected is not None:
         current_mtime = os.path.getmtime(abs_path)
         if expected != repr(current_mtime):
@@ -161,8 +172,11 @@ def save_note_markdown_route(note_path):
     except UnicodeDecodeError:
         return jsonify({'error': 'body must be UTF-8 text'}), 400
 
+    text = text.replace('\r\n', '\n').replace('\r', '\n')
+    if g.role == ROLE_AGENT:
+        versions.backup_before_agent_write(_notes_root(), note_path, _read_note_text(abs_path), text)
     with open(abs_path, 'w', encoding='utf-8') as f:
-        f.write(text.replace('\r\n', '\n'))
+        f.write(text)
     return jsonify({'ok': True, 'updated_at': os.path.getmtime(abs_path)})
 
 
@@ -234,6 +248,8 @@ def create_version_route(note_path):
     data = request.get_json(force=True, silent=True) or {}
     label = (data.get('label') or '').strip()
     if 'blocks' in data:
+        if not _is_block_list(data['blocks']):
+            return jsonify({'error': '"blocks" must be a list of blocks'}), 400
         text = _text_from_blocks(data['blocks'])
     else:
         text = _read_note_text(abs_path)
@@ -248,6 +264,13 @@ def get_version_route(note_path, version_id):
     parsed = markdown_blocks.parse_markdown_to_blocks(version.pop('text'))
     version['blocks'] = [b.to_dict() for b in parsed]
     return jsonify(version)
+
+
+@api_bp.route('/notes/<path:note_path>/versions/<version_id>/markdown', methods=['GET'])
+def get_version_markdown_route(note_path, version_id):
+    _existing_note_abs(note_path)
+    version = versions.read_version(_notes_root(), note_path, version_id)
+    return current_app.response_class(version['text'], content_type='text/markdown; charset=utf-8')
 
 
 @api_bp.route('/notes/<path:note_path>/versions/<version_id>', methods=['DELETE'])
@@ -267,6 +290,8 @@ def restore_version_route(note_path, version_id):
     version = versions.read_version(root, note_path, version_id)
     data = request.get_json(force=True, silent=True) or {}
     if 'blocks' in data:
+        if not _is_block_list(data['blocks']):
+            return jsonify({'error': '"blocks" must be a list of blocks'}), 400
         current_text = _text_from_blocks(data['blocks'])
     else:
         current_text = _read_note_text(abs_path)

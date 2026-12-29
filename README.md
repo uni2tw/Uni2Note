@@ -40,25 +40,44 @@ python app.py
 
 ## 登入與存取 token
 
-所有 `/api/*` 請求都需要 token，包含 localhost。第一次啟動時會產生 `notes-editor/agent.token`（可用環境變數 `AGENT_TOKEN_FILE` 指定其他位置），它已列入 `.gitignore`，請勿分享或提交。
+所有 `/api/*` 請求都需要 token，包含 localhost。第一次啟動時在 `notes-editor/` 產生兩個檔案（可用 `OWNER_TOKEN_FILE`、`AGENT_TOKEN_FILE` 改位置），都已列入 `.gitignore`，請勿分享或提交。
 
-- **瀏覽器**：開啟網頁時貼上 token 一次，之後 90 天內由 cookie 帶入。
-- **Agent／腳本**：帶 `Authorization: Bearer <token>`。
-- **更換 token**：刪除 `agent.token` 後重新啟動，所有瀏覽器需重新登入。
+| 檔案 | 給誰 | 權限 |
+|---|---|---|
+| `owner.token` | 你自己 | 全部。網頁貼一次，之後 90 天由 cookie 帶入 |
+| `agent.token` | agent／腳本 | 只有下表的操作，其他一律 `403`；不能登入網頁 |
+
+更換 token：刪除該檔後重新啟動（換 `owner.token` 會讓所有瀏覽器重新登入）。
+
+### Agent 可用的 API
+
+OpenAPI 規格：[notes-editor/openapi.json](notes-editor/openapi.json)（OpenAPI 3.0）。
+
+帶 `Authorization: Bearer <agent.token>`。掛在子路徑時網址要含前綴（例如 `/note/api/...`），中文路徑需做 URL 編碼。
+
+| 方法與路徑 | 用途 |
+|---|---|
+| `GET api/tree` | 列出資料夾和筆記 |
+| `GET api/notes/{path}/markdown` | 讀原文，回應標頭 `X-Updated-At` |
+| `PUT api/notes/{path}/markdown` | 整篇覆寫；**必須**帶 `X-Expected-Updated-At`（沒帶回 `428`，期間被改過回 `409`） |
+| `POST api/nodes` | 建立 `{"parent": "", "name": "名稱", "type": "note"}`（或 `folder`），同名回 `409` |
+| `POST api/notes/{path}/versions` | 存版本 `{"label": "說明"}` |
+| `GET api/notes/{path}/versions` | 版本清單 |
+| `GET api/notes/{path}/versions/{id}/markdown` | 讀某版本原文 |
+
+agent 覆寫前，伺服器會自動把原內容存成版本（清單上標示 `agent`）。agent 在 1 小時內連續覆寫、中間沒有其他人修改時，只保留這一輪開始前的那一份。版本數量沒有上限。
 
 ```bash
-curl -H "Authorization: Bearer $(cat notes-editor/agent.token)" http://127.0.0.1:5000/api/tree
+curl -H "Authorization: Bearer $(cat agent.token)" http://127.0.0.1:5000/api/tree
 ```
 
 ```bash
-curl -H "Authorization: Bearer $(cat notes-editor/agent.token)" http://127.0.0.1:5000/api/notes/資料夾/筆記.md/markdown
+curl -i -H "Authorization: Bearer $(cat agent.token)" http://127.0.0.1:5000/api/notes/note.md/markdown
 ```
 
 ```bash
-curl -X PUT -H "Authorization: Bearer $(cat notes-editor/agent.token)" --data-binary @new.md http://127.0.0.1:5000/api/notes/資料夾/筆記.md/markdown
+curl -X PUT -H "Authorization: Bearer $(cat agent.token)" -H "X-Expected-Updated-At: 上一步取得的值" --data-binary @new.md http://127.0.0.1:5000/api/notes/note.md/markdown
 ```
-
-中文路徑在網址裡需做 URL 編碼。寫入時可帶 `X-Expected-Updated-At`（值取自讀取回應的 `X-Updated-At`），期間筆記被改過會回 `409`，不會覆蓋。建立新筆記用 `POST /api/nodes`（`{"parent": "", "name": "名稱", "type": "note"}`）。
 
 **要對外開放時**：請放在反向代理後面並使用 HTTPS（代理需送出 `X-Forwarded-Proto: https`），不要設定 `FLASK_DEBUG=1`（除錯器可執行任意程式碼）。內建的是開發用伺服器，登入失敗限流在代理後面是全域計算（5 分鐘內 10 次）。
 

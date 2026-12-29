@@ -9,5 +9,6 @@ if __name__ == '__main__':
     # The Werkzeug debugger allows running arbitrary code, so it is opt-in and
     # must never be enabled on a server others can reach.
     debug = os.environ.get('FLASK_DEBUG') == '1'
-    print('Access token: %s' % app.config['AGENT_TOKEN_FILE'])
+    print('Owner token (browser login): %s' % app.config['OWNER_TOKEN_FILE'])
+    print('Agent token (limited API): %s' % app.config['AGENT_TOKEN_FILE'])
     app.run(host='127.0.0.1', port=port, debug=debug)

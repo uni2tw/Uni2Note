@@ -5,9 +5,12 @@ A version is a frozen copy of one note, stored next to it as
 The extension is not `.md`, so versions never show up in the note tree. Each
 file is JSON: {"label", "kind", "created_at", "text"}.
 
-kind is "manual" (saved by the user) or "backup" (taken automatically right
-before a restore overwrites the note).
+kind is "manual" (saved by the user), "backup" (taken automatically right
+before a restore overwrites the note) or "agent" (the content from before an
+agent overwrote the note). Agent versions also record what the agent last wrote
+("after_hash", "after_at") so a burst of writes keeps only one of them.
 """
+import hashlib
 import json
 import os
 import re
@@ -18,6 +21,8 @@ from .pathsafety import resolve_safe_path
 VERSION_EXT = '.ver'
 KIND_MANUAL = 'manual'
 KIND_BACKUP = 'backup'
+KIND_AGENT = 'agent'
+AGENT_BURST_SECONDS = 60 * 60
 
 _ID_RE = re.compile(r'^\d{8}-\d{6}(?:-\d+)?$')
 
@@ -76,7 +81,7 @@ def list_versions(root, note_rel):
     return result
 
 
-def create_version(root, note_rel, text, label='', kind=KIND_MANUAL):
+def create_version(root, note_rel, text, label='', kind=KIND_MANUAL, extra=None):
     directory, stem = _split_note(root, note_rel)
     now = time.time()
     base_id = time.strftime('%Y%m%d-%H%M%S', time.localtime(now))
@@ -86,9 +91,42 @@ def create_version(root, note_rel, text, label='', kind=KIND_MANUAL):
         counter += 1
         version_id = '%s-%d' % (base_id, counter)
     data = {'label': label, 'kind': kind, 'created_at': now, 'text': text}
+    data.update(extra or {})
     with open(_version_path(directory, stem, version_id), 'w', encoding='utf-8') as f:
         json.dump(data, f, ensure_ascii=False)
     return {'id': version_id, 'label': label, 'kind': kind, 'created_at': now, 'size': len(text)}
+
+
+def _text_hash(text):
+    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+
+
+def backup_before_agent_write(root, note_rel, old_text, new_text):
+    """Keep `old_text` as a version before an agent replaces it with `new_text`.
+
+    No new version is made while the agent is still editing its own last write
+    (within AGENT_BURST_SECONDS and nobody else changed the note in between):
+    the version from the start of that burst already holds the original.
+    """
+    if old_text == new_text:
+        return
+    now = time.time()
+    after = {'after_hash': _text_hash(new_text), 'after_at': now}
+    directory, stem = _split_note(root, note_rel)
+    for version in list_versions(root, note_rel):
+        if version['kind'] != KIND_AGENT:
+            continue
+        path = _version_path(directory, stem, version['id'])
+        data = _load(path)
+        if (data.get('after_hash') == _text_hash(old_text)
+                and now - data.get('after_at', 0) <= AGENT_BURST_SECONDS):
+            data.update(after)
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False)
+            return
+        break  # only the newest agent version describes the current burst
+    if old_text.strip():
+        create_version(root, note_rel, old_text, label='agent 覆寫前', kind=KIND_AGENT, extra=after)
 
 
 def read_version(root, note_rel, version_id):

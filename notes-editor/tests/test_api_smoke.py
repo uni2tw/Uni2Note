@@ -202,6 +202,24 @@ class ApiSmokeTests(unittest.TestCase):
         self.assertIn('href="static/css/style.css"', html)
         self.assertNotIn('="/static/', html)
 
+    def test_notes_root_cannot_be_deleted_or_moved(self):
+        self.client.post('/api/nodes', json={'parent': '', 'name': 'sub', 'type': 'folder'})
+        self.client.post('/api/nodes', json={'parent': '', 'name': 'keep', 'type': 'note'})
+        for path in ('%2E', 'sub/%2E%2E', '%2E%2F'):
+            self.assertIn(self.client.delete('/api/nodes/' + path).status_code, (400, 404), path)
+            moved = self.client.patch('/api/nodes/' + path, json={'target': 'sub/x'})
+            self.assertIn(moved.status_code, (400, 404), path)
+        tree = self.client.get('/api/tree').get_json()['tree']
+        self.assertEqual([n['name'] for n in tree], ['sub', 'keep'])
+
+    def test_save_with_malformed_body_keeps_the_note(self):
+        self.client.post('/api/nodes', json={'parent': '', 'name': 'keep', 'type': 'note'})
+        self.client.put('/api/notes/keep.md/markdown', data=b'important')
+        for body in ('not json', '', '{}', '{"blocks": null}', '{"blocks": "x"}', '[]',
+                     '{"blocks": [1]}', '{"blocks": [{"children": "x"}]}'):
+            self.assertEqual(self.client.put('/api/notes/keep.md', data=body).status_code, 400, body)
+        self.assertEqual(self.client.get('/api/notes/keep.md/markdown').get_data(as_text=True), 'important')
+
 
 if __name__ == '__main__':
     unittest.main()

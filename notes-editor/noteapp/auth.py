@@ -1,12 +1,15 @@
 """Token authentication for every /api request, localhost included.
 
-The token lives in `agent.token` next to the project (never inside the notes
-folder); it is generated on first startup. Delete the file and restart to
-rotate it, which also invalidates every browser session.
+Two tokens live next to the project (never inside the notes folder) and are
+generated on first startup; delete a file and restart to rotate it:
 
-Agents send `Authorization: Bearer <token>`. Browsers exchange the token once
-(POST /api/auth/login) for a signed HttpOnly cookie. The caller's IP is never
-consulted: behind a reverse proxy every request comes from 127.0.0.1.
+- `owner.token`: full access. Browsers exchange it once (POST /api/auth/login)
+  for a signed HttpOnly cookie; scripts may also send it as a Bearer header.
+- `agent.token`: Bearer header only, and only the requests in AGENT_ALLOWED.
+  Everything else is refused, so new routes are closed to agents by default.
+
+The caller's IP is never consulted: behind a reverse proxy every request comes
+from 127.0.0.1.
 """
 import hashlib
 import hmac
@@ -14,7 +17,7 @@ import os
 import secrets
 import time
 
-from flask import current_app, jsonify, request
+from flask import current_app, g, jsonify, request
 
 COOKIE_NAME = 'uni2note_session'
 SESSION_SECONDS = 90 * 24 * 60 * 60
@@ -26,10 +29,25 @@ FAILURE_WINDOW_SECONDS = 5 * 60
 
 _SAFE_METHODS = ('GET', 'HEAD', 'OPTIONS')
 
+ROLE_OWNER = 'owner'
+ROLE_AGENT = 'agent'
+AGENT_ALLOWED = frozenset([
+    ('GET', 'api.get_tree'),
+    ('GET', 'api.get_note_markdown_route'),
+    ('PUT', 'api.save_note_markdown_route'),
+    ('POST', 'api.create_node_route'),
+    ('GET', 'api.list_versions_route'),
+    ('GET', 'api.get_version_markdown_route'),
+    ('POST', 'api.create_version_route'),
+])
 
-def default_token_path():
+
+def default_token_path(role):
+    """`owner.token` / `agent.token` next to the project, unless overridden by
+    OWNER_TOKEN_FILE / AGENT_TOKEN_FILE."""
     project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    return os.environ.get('AGENT_TOKEN_FILE') or os.path.join(project_dir, 'agent.token')
+    return (os.environ.get(role.upper() + '_TOKEN_FILE')
+            or os.path.join(project_dir, role + '.token'))
 
 
 def load_or_create_token(path):
@@ -64,6 +82,7 @@ def _valid_cookie(token, value):
 
 
 def init_auth(app):
+    app.config['OWNER_TOKEN'] = load_or_create_token(app.config['OWNER_TOKEN_FILE'])
     app.config['AGENT_TOKEN'] = load_or_create_token(app.config['AGENT_TOKEN_FILE'])
     failures = {}  # remote address -> timestamps of recent failed logins
 
@@ -71,12 +90,21 @@ def init_auth(app):
     def require_auth():
         if not request.path.startswith('/api/') or request.path == LOGIN_PATH:
             return None
-        token = current_app.config['AGENT_TOKEN']
+        token = current_app.config['OWNER_TOKEN']
 
         header = request.headers.get('Authorization', '')
         if header:
             scheme, _, supplied = header.partition(' ')
-            if scheme.lower() == 'bearer' and _equals(supplied.strip(), token):
+            supplied = supplied.strip()
+            if scheme.lower() != 'bearer':
+                return jsonify({'error': 'unauthorized'}), 401
+            if _equals(supplied, token):
+                g.role = ROLE_OWNER
+                return None
+            if _equals(supplied, current_app.config['AGENT_TOKEN']):
+                if (request.method, request.endpoint) not in AGENT_ALLOWED:
+                    return jsonify({'error': 'not allowed for the agent token'}), 403
+                g.role = ROLE_AGENT
                 return None
             return jsonify({'error': 'unauthorized'}), 401
 
@@ -86,6 +114,7 @@ def init_auth(app):
         # header that another site cannot add without a CORS preflight.
         if request.method not in _SAFE_METHODS and request.headers.get(CSRF_HEADER) != CSRF_VALUE:
             return jsonify({'error': 'missing %s header' % (CSRF_HEADER,)}), 403
+        g.role = ROLE_OWNER
         return None
 
     @app.route(LOGIN_PATH, methods=['POST'])
@@ -97,7 +126,7 @@ def init_auth(app):
             return jsonify({'error': 'too many attempts'}), 429
 
         data = request.get_json(silent=True) or {}
-        token = current_app.config['AGENT_TOKEN']
+        token = current_app.config['OWNER_TOKEN']
         supplied = data.get('token')
         if not isinstance(supplied, str) or not _equals(supplied.strip(), token):
             recent.append(now)

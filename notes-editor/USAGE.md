@@ -167,7 +167,7 @@
 
 ## 登入
 
-開啟網頁時若尚未登入，會要求輸入 `agent.token` 的內容；通過後同一瀏覽器、同一網址 90 天內不用再輸入。無痕視窗關閉後需重新輸入。詳細的 token 與 agent 用法見 [README](../README.md)。
+開啟網頁時若尚未登入，會要求輸入 `owner.token` 的內容（`agent.token` 不能登入網頁）；通過後同一瀏覽器、同一網址 90 天內不用再輸入。無痕視窗關閉後需重新輸入。詳細的 token 與 agent 用法見 [README](../README.md)。
 
 ## Windows 7 相容性
 

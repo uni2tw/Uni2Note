@@ -7,3 +7,4 @@ notes-editor/notes/
 
 # 登入用的存取 token，絕不可提交
 agent.token
+owner.token
