@@ -31,7 +31,7 @@ window.NotesAuth = (function () {
       if (!token) {
         return;
       }
-      fetch('/api/auth/login', {
+      fetch('api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ token: token }),

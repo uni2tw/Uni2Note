@@ -197,6 +197,11 @@ class ApiSmokeTests(unittest.TestCase):
         resp = self.client.get('/api/files/../outside.png')
         self.assertIn(resp.status_code, (400, 404))
 
+    def test_page_uses_relative_urls_so_it_works_under_a_sub_path(self):
+        html = self.client.get('/').get_data(as_text=True)
+        self.assertIn('href="static/css/style.css"', html)
+        self.assertNotIn('="/static/', html)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -25,11 +25,11 @@ window.NotesApi = (function () {
   }
 
   function getTree() {
-    return request('/api/tree', { method: 'GET' });
+    return request('api/tree', { method: 'GET' });
   }
 
   function createNode(parent, name, type) {
-    return request('/api/nodes', {
+    return request('api/nodes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ parent: parent, name: name, type: type }),
@@ -37,7 +37,7 @@ window.NotesApi = (function () {
   }
 
   function updateNode(path, target) {
-    return request('/api/nodes/' + encodeURI(path), {
+    return request('api/nodes/' + encodeURI(path), {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target: target }),
@@ -50,19 +50,19 @@ window.NotesApi = (function () {
       options.headers = { 'Content-Type': 'application/json' };
       options.body = JSON.stringify({ images: images });
     }
-    return request('/api/nodes/' + encodeURI(path), options);
+    return request('api/nodes/' + encodeURI(path), options);
   }
 
   function getNote(path) {
-    return request('/api/notes/' + encodeURI(path), { method: 'GET' });
+    return request('api/notes/' + encodeURI(path), { method: 'GET' });
   }
 
   function getNoteMeta(path) {
-    return request('/api/notes/' + encodeURI(path) + '/meta', { method: 'GET' });
+    return request('api/notes/' + encodeURI(path) + '/meta', { method: 'GET' });
   }
 
   function saveNote(path, blocks, expectedUpdatedAt) {
-    return request('/api/notes/' + encodeURI(path), {
+    return request('api/notes/' + encodeURI(path), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ blocks: blocks, expected_updated_at: expectedUpdatedAt }),
@@ -70,7 +70,7 @@ window.NotesApi = (function () {
   }
 
   function versionsUrl(path) {
-    return '/api/notes/' + encodeURI(path) + '/versions';
+    return 'api/notes/' + encodeURI(path) + '/versions';
   }
 
   function listVersions(path) {
@@ -104,14 +104,14 @@ window.NotesApi = (function () {
   function uploadImage(notePath, file) {
     var formData = new FormData();
     formData.append('file', file);
-    return request('/api/notes/' + encodeURI(notePath) + '/images', {
+    return request('api/notes/' + encodeURI(notePath) + '/images', {
       method: 'POST',
       body: formData,
     });
   }
 
   function fileUrl(relPath) {
-    return '/api/files/' + relPath.split('/').map(encodeURIComponent).join('/');
+    return 'api/files/' + relPath.split('/').map(encodeURIComponent).join('/');
   }
 
   return {
