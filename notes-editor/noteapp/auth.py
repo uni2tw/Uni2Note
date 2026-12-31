@@ -39,6 +39,11 @@ AGENT_ALLOWED = frozenset([
     ('GET', 'api.list_versions_route'),
     ('GET', 'api.get_version_markdown_route'),
     ('POST', 'api.create_version_route'),
+    ('GET', 'api.list_comments_route'),
+    ('POST', 'api.create_comment_route'),
+    # Limited to the agent's own comments by the route itself.
+    ('PATCH', 'api.update_comment_route'),
+    ('DELETE', 'api.delete_comment_route'),
 ])
 
 

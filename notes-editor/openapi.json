@@ -3,7 +3,7 @@
   "info": {
     "title": "Uni2Note Agent API",
     "version": "1.0.0",
-    "description": "agent.token 可使用的操作；其他端點一律回 403。\n\n修改筆記的流程：GET markdown 取得內容與 X-Updated-At，改完後 PUT 整篇內容，並把該值原樣帶在 X-Expected-Updated-At。收到 409 代表期間被別人改過，請重新讀取再套用修改，不要直接覆蓋。\n\n伺服器會在 agent 覆寫前自動保存原內容為版本。"
+    "description": "agent.token 可使用的操作；其他端點一律回 403。\n\n修改筆記的流程：GET markdown 取得內容與 X-Updated-At，改完後 PUT 整篇內容，並把該值原樣帶在 X-Expected-Updated-At。收到 409 代表期間被別人改過，請重新讀取再套用修改，不要直接覆蓋。\n\n伺服器會在 agent 覆寫前自動保存原內容為版本。\n\n註解存在筆記檔末端的 <!--note ...--> 行；readNote 會看到它們，但 overwriteNote 不會改動註解（送上的註解行會被忽略）。要新增、修改、刪除請用 comments 端點，agent 只能改、刪自己建立的註解。"
   },
   "servers": [
     {
@@ -453,6 +453,278 @@
           }
         }
       }
+    },
+    "/api/notes/{path}/comments": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/NotePath"
+        }
+      ],
+      "get": {
+        "operationId": "listComments",
+        "summary": "列出筆記的註解",
+        "responses": {
+          "200": {
+            "description": "註解，依建立順序",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comments": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Comment"
+                      }
+                    },
+                    "comments_revision": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "筆記不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "token 錯誤或未提供",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addComment",
+        "summary": "對一段文字加註解",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "quote": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "要註解的文字。填畫面上看到的純文字，不含 **、[](網址) 等 Markdown 符號，且需在同一段落、清單項目、標題或引用內"
+                  },
+                  "prefix": {
+                    "type": "string",
+                    "maxLength": 50,
+                    "description": "quote 前面緊鄰的文字；同樣的 quote 出現多次時用來區分，可省略"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 5000,
+                    "description": "註解內容，純文字"
+                  }
+                },
+                "required": [
+                  "quote",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "已建立",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comment": {
+                      "$ref": "#/components/schemas/Comment"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "缺少欄位或超過長度",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "筆記不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "token 錯誤或未提供",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/notes/{path}/comments/{comment_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/NotePath"
+        },
+        {
+          "name": "comment_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          },
+          "example": "a1b2c3d4e5f6"
+        }
+      ],
+      "patch": {
+        "operationId": "updateComment",
+        "summary": "修改自己的註解",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 5000,
+                    "description": "註解內容，純文字"
+                  }
+                },
+                "required": [
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已修改",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "comment": {
+                      "$ref": "#/components/schemas/Comment"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "缺少 text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "不是 agent 建立的註解",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "筆記或註解不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "token 錯誤或未提供",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "deleteComment",
+        "summary": "刪除自己的註解",
+        "responses": {
+          "204": {
+            "description": "已刪除"
+          },
+          "403": {
+            "description": "不是 agent 建立的註解",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "筆記或註解不存在",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "token 錯誤或未提供",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -540,6 +812,34 @@
           "size": {
             "type": "integer",
             "description": "字元數"
+          }
+        }
+      },
+      "Comment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "agent"
+            ]
+          },
+          "at": {
+            "type": "integer",
+            "description": "Unix 時間（秒）"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
           }
         }
       }

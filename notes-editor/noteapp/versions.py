@@ -98,7 +98,8 @@ def create_version(root, note_rel, text, label='', kind=KIND_MANUAL, extra=None)
 
 
 def _text_hash(text):
-    return hashlib.sha256(text.encode('utf-8')).hexdigest()
+    # Trailing newlines are ignored: taking comments out of a note may change them.
+    return hashlib.sha256(text.rstrip('\n').encode('utf-8')).hexdigest()
 
 
 def backup_before_agent_write(root, note_rel, old_text, new_text):

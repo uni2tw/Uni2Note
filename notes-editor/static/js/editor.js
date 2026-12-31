@@ -152,6 +152,7 @@ window.NotesEditor = (function () {
     { icon: ICON_ORDERED_LIST, cmd: 'orderedList', title: '編號清單', style: '' },
     { icon: ICON_CLEAR, cmd: 'clear', title: '清除格式', style: '' },
     { icon: ICON_LINK, cmd: 'link', title: '連結', style: '' },
+    { icon: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H10l-5 4v-4H4z"/></svg>', cmd: 'comment', title: '註解', style: '' },
   ];
 
   function nextId() {
@@ -4425,6 +4426,11 @@ window.NotesEditor = (function () {
     var range = sel.getRangeAt(0);
     var textEl = findBlockTextAncestor(range.commonAncestorContainer);
     if (!textEl || !container.contains(textEl)) {
+      return;
+    }
+    if (cmd === 'comment') {
+      window.NotesComments.startNew(range, textEl);
+      hideFloatingToolbar();
       return;
     }
     var blockId = textEl.closest('[data-id]').dataset.id;

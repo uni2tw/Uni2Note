@@ -4,6 +4,8 @@
   var saveTimer = null;
   var saveStatusEl = null;
   var lastKnownUpdatedAt = null;
+  // Token of the note body on disk (comments excluded), for conflict checks.
+  var lastKnownRevision = null;
   var hasUnsavedChanges = false;
   var staleCheckTimer = null;
   var viewMode = 'block';
@@ -154,6 +156,7 @@
   function selectNode(node) {
     leavePreviewState();
     closeVersionsPanel();
+    window.NotesComments.clear();
     currentNode = node;
     activeParentPath = parentDirOf(node.path);
     window.NotesTree.setSelected(node.path);
@@ -173,7 +176,11 @@
     return window.NotesApi.getNote(node.path).then(function (data) {
       window.NotesEditor.load(data.blocks, parentDirOf(node.path));
       lastKnownUpdatedAt = data.updated_at;
+      lastKnownRevision = data.revision;
       setStatus(formatRelativeTime(data.updated_at));
+      if (currentNode === node) {
+        window.NotesComments.load(node.path, data.comments, data.comments_revision);
+      }
     }).catch(function (err) {
       setStatus('載入失敗：' + err.message);
     });
@@ -196,6 +203,7 @@
 
   function setViewMode(mode) {
     viewMode = mode;
+    window.NotesComments.closeBubble();
     if (mode === 'source') {
       var info = window.NotesEditor.getMarkdownSourceWithCursor();
       sourceEditorEl.value = info.text;
@@ -291,11 +299,11 @@
     }
     var blocks = window.NotesEditor.getBlocks();
     var savingNode = currentNode;
-    var savingExpectedUpdatedAt = lastKnownUpdatedAt;
-    return window.NotesApi.saveNote(savingNode.path, blocks, savingExpectedUpdatedAt).then(function (result) {
+    return window.NotesApi.saveNote(savingNode.path, blocks, lastKnownRevision).then(function (result) {
       if (currentNode === savingNode) {
         hasUnsavedChanges = false;
         lastKnownUpdatedAt = result.updated_at;
+        lastKnownRevision = result.revision;
         setStatus('已儲存 ' + new Date().toLocaleTimeString());
       }
     }).catch(function (err) {
@@ -342,8 +350,13 @@
     }
     var checkedNode = currentNode;
     window.NotesApi.getNoteMeta(checkedNode.path).then(function (meta) {
-      if (currentNode === checkedNode && !hasUnsavedChanges && meta.updated_at !== lastKnownUpdatedAt) {
+      if (currentNode !== checkedNode || previewing) {
+        return;
+      }
+      if (!hasUnsavedChanges && meta.revision !== lastKnownRevision) {
         notifyConflict('此筆記已被其他分頁更新', '此筆記已被其他分頁更新。');
+      } else if (window.NotesComments.revision() && meta.comments_revision !== window.NotesComments.revision()) {
+        return window.NotesComments.refresh();
       }
     }).catch(function () {
       // Ignore transient polling failures (e.g. note briefly unavailable); the
@@ -382,6 +395,7 @@
       leavePreviewState();
       closeVersionsPanel();
       currentNode = null;
+      window.NotesComments.clear();
       document.getElementById('editor-empty').hidden = false;
       document.getElementById('editor-content').hidden = true;
       clearHash();
@@ -392,6 +406,7 @@
   function onNodeMoved(oldPath, newPath) {
     if (currentNode && currentNode.path === oldPath) {
       currentNode.path = newPath;
+      window.NotesComments.setPath(newPath);
       currentNode.name = newPath.split('/').pop().replace(/\.md$/, '');
       setHashForPath(newPath);
       if (noteTitleEl) {
@@ -568,6 +583,7 @@
         return;
       }
       resetViewMode();
+      window.NotesComments.clear();
       previewing = { id: data.id, label: data.label, created_at: data.created_at };
       toggleSourceBtn.disabled = true;
       noteTitleEl.contentEditable = 'false';
@@ -645,6 +661,9 @@
     versionsBtn = document.getElementById('btn-versions');
     versionsPanel = document.getElementById('versions-panel');
     versionBanner = document.getElementById('version-banner');
+
+    window.NotesComments.init(blockEditorEl, document.getElementById('btn-comments'),
+      document.getElementById('comments-panel'));
 
     noteTitleEl.addEventListener('blur', commitTitleRename);
     noteTitleEl.addEventListener('keydown', function (e) {

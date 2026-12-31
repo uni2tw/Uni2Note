@@ -64,6 +64,12 @@ OpenAPI 規格：[notes-editor/openapi.json](notes-editor/openapi.json)（OpenAP
 | `POST api/notes/{path}/versions` | 存版本 `{"label": "說明"}` |
 | `GET api/notes/{path}/versions` | 版本清單 |
 | `GET api/notes/{path}/versions/{id}/markdown` | 讀某版本原文 |
+| `GET api/notes/{path}/comments` | 列出註解 |
+| `POST api/notes/{path}/comments` | 加註解 `{"quote": "要註解的文字", "text": "內容"}` |
+| `PATCH api/notes/{path}/comments/{id}` | 修改自己的註解 `{"text": "內容"}` |
+| `DELETE api/notes/{path}/comments/{id}` | 刪除自己的註解 |
+
+整篇覆寫只會更動正文，既有註解原樣保留。
 
 agent 覆寫前，伺服器會自動把原內容存成版本（清單上標示 `agent`）。agent 在 1 小時內連續覆寫、中間沒有其他人修改時，只保留這一輪開始前的那一份。版本數量沒有上限。
 

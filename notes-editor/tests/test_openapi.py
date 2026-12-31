@@ -24,7 +24,8 @@ class OpenApiTests(unittest.TestCase):
         del os.environ['NOTES_ROOT']
 
     def test_spec_lists_exactly_what_the_agent_may_call(self):
-        samples = {'path': 'a.md', 'version_id': '20260101-000000'}
+        samples = {'path': 'a.md', 'version_id': '20260101-000000',
+                   'comment_id': 'a1b2c3'}
         adapter = self.app.url_map.bind('localhost')
         documented = set()
         for path, item in self.spec['paths'].items():

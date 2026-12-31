@@ -316,7 +316,8 @@ html, body {
 
 #btn-copy-source,
 #btn-toggle-source,
-#btn-versions {
+#btn-versions,
+#btn-comments {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -333,13 +334,15 @@ html, body {
 
 #btn-copy-source .btn-icon,
 #btn-toggle-source .btn-icon,
-#btn-versions .btn-icon {
+#btn-versions .btn-icon,
+#btn-comments .btn-icon {
   flex-shrink: 0;
 }
 
 #btn-copy-source:hover,
 #btn-toggle-source:hover,
-#btn-versions:hover {
+#btn-versions:hover,
+#btn-comments:hover {
   background: var(--hover-bg);
 }
 
@@ -1931,3 +1934,198 @@ body.link-open-modifier-active .block-text a {
   color: #57606a;
 }
 
+/* -- Comments ------------------------------------------------------- */
+
+#btn-comments:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+::highlight(note-comment) {
+  background-color: rgba(255, 196, 0, 0.28);
+}
+
+#comments-panel {
+  position: absolute;
+  right: 0;
+  top: 46px;
+  z-index: 50;
+  pointer-events: auto;
+  width: 340px;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin-top: 6px;
+  padding: 10px;
+  background: #fff;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  font-size: 13px;
+}
+
+#comments-panel[hidden] {
+  display: none;
+}
+
+#comments-panel .versions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+#comments-panel .versions-empty {
+  padding: 12px 4px;
+  color: #6e7781;
+}
+
+.comments-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 400;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.comment-list-item {
+  padding: 8px 4px;
+  border-top: 1px solid var(--sidebar-border);
+  cursor: pointer;
+}
+
+.comment-list-item:hover {
+  background: var(--hover-bg);
+}
+
+.comment-bubble {
+  position: fixed;
+  z-index: 60;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid #d9a400;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  font-family: var(--font-sans);
+  font-size: 13px;
+}
+
+/* The speech-bubble tail, pointing at the commented text. */
+.comment-bubble::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: var(--tail-left, 16px);
+  width: 10px;
+  height: 10px;
+  background: #fff;
+  border-left: 1px solid #d9a400;
+  border-top: 1px solid #d9a400;
+  transform: rotate(45deg);
+}
+
+.comment-bubble.is-above::before {
+  top: auto;
+  bottom: -6px;
+  transform: rotate(225deg);
+}
+
+/* Scrolls long threads without clipping the tail. */
+.comment-bubble .comment-item,
+.comment-bubble .comment-form {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.comment-bubble .comment-item + .comment-item {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sidebar-border);
+}
+
+.comment-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.comment-author {
+  font-weight: 600;
+}
+
+.comment-author.is-agent {
+  color: var(--accent-color);
+}
+
+.comment-time {
+  flex: 1;
+  color: #6e7781;
+  font-size: 11px;
+}
+
+.comment-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.comment-quote {
+  margin-bottom: 4px;
+  padding-left: 6px;
+  border-left: 3px solid #d9a400;
+  color: #6e7781;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comment-orphan {
+  margin-top: 4px;
+  color: #cf222e;
+  font-size: 11px;
+}
+
+.comment-bubble button {
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 5px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.comment-bubble button:hover {
+  background: var(--hover-bg);
+}
+
+.comment-bubble button.primary {
+  background: #1f6feb;
+  border-color: #1f6feb;
+  color: #fff;
+}
+
+.comment-bubble textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 8px;
+  border: 1px solid var(--sidebar-border);
+  border-radius: 6px;
+  font: inherit;
+  resize: vertical;
+}
+
+.comment-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.comment-bubble .comment-add {
+  margin-top: 8px;
+}

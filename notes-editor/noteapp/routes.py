@@ -1,8 +1,9 @@
 import os
+import threading
 
 from flask import Blueprint, current_app, g, jsonify, request, send_file
 
-from . import markdown_blocks, tree, versions
+from . import comments, markdown_blocks, tree, versions
 from .auth import ROLE_AGENT
 from .pathsafety import PathSecurityError, resolve_safe_path
 
@@ -10,6 +11,9 @@ api_bp = Blueprint('api', __name__, url_prefix='/api')
 
 ALLOWED_IMAGE_EXTENSIONS = {'.png', '.jpg', '.jpeg', '.gif', '.webp'}
 MAX_IMAGE_SIZE = 10 * 1024 * 1024  # 10MB
+
+# Body saves and comment edits rewrite the same file; one must not undo the other.
+_write_lock = threading.RLock()
 
 
 def _is_block_list(value):
@@ -94,13 +98,14 @@ def get_note_route(note_path):
     if not os.path.isfile(abs_path):
         return jsonify({'error': 'Note not found: %r' % (note_path,)}), 404
 
-    with open(abs_path, 'r', encoding='utf-8') as f:
-        text = f.read()
-
-    blocks = markdown_blocks.parse_markdown_to_blocks(text)
+    body, found = _read_note(abs_path)
+    blocks = markdown_blocks.parse_markdown_to_blocks(body)
     return jsonify({
         'blocks': [b.to_dict() for b in blocks],
         'updated_at': os.path.getmtime(abs_path),
+        'revision': comments.revision(body),
+        'comments': found,
+        'comments_revision': comments.comments_revision(found),
     })
 
 
@@ -112,7 +117,12 @@ def get_note_meta_route(note_path):
     if not os.path.isfile(abs_path):
         return jsonify({'error': 'Note not found: %r' % (note_path,)}), 404
 
-    return jsonify({'updated_at': os.path.getmtime(abs_path)})
+    body, found = _read_note(abs_path)
+    return jsonify({
+        'updated_at': os.path.getmtime(abs_path),
+        'revision': comments.revision(body),
+        'comments_revision': comments.comments_revision(found),
+    })
 
 
 @api_bp.route('/notes/<path:note_path>', methods=['PUT'])
@@ -126,21 +136,23 @@ def save_note_route(note_path):
     if not isinstance(data, dict) or not _is_block_list(data.get('blocks')):
         return jsonify({'error': 'body must be JSON with a "blocks" list'}), 400
 
-    expected_updated_at = data.get('expected_updated_at')
-    if expected_updated_at is not None:
+    new_body = comments.split(_text_from_blocks(data['blocks']))[0]
+    with _write_lock:
+        body, found = _read_note(abs_path)
         current_mtime = os.path.getmtime(abs_path)
-        if current_mtime != expected_updated_at:
+        expected_revision = data.get('expected_revision')
+        expected_updated_at = data.get('expected_updated_at')
+        if ((expected_revision is not None and expected_revision != comments.revision(body))
+                or (expected_updated_at is not None and expected_updated_at != current_mtime)):
             return jsonify({'error': 'conflict', 'updated_at': current_mtime}), 409
 
-    text = _text_from_blocks(data['blocks'])
+        try:
+            _write_note(abs_path, new_body, found)
+        except OSError as e:
+            return jsonify({'error': 'Failed to save note: %s' % (e,)}), 500
 
-    try:
-        with open(abs_path, 'w', encoding='utf-8') as f:
-            f.write(text)
-    except OSError as e:
-        return jsonify({'error': 'Failed to save note: %s' % (e,)}), 500
-
-    return jsonify({'ok': True, 'updated_at': os.path.getmtime(abs_path)})
+        return jsonify({'ok': True, 'updated_at': os.path.getmtime(abs_path),
+                        'revision': comments.revision(new_body)})
 
 
 @api_bp.route('/notes/<path:note_path>/markdown', methods=['GET'])
@@ -149,7 +161,8 @@ def get_note_markdown_route(note_path):
     abs_path = _existing_note_abs(note_path)
     response = current_app.response_class(
         _read_note_text(abs_path), content_type='text/markdown; charset=utf-8')
-    response.headers['X-Updated-At'] = repr(os.path.getmtime(abs_path))
+    # An opaque token of the body only, so that new comments cause no conflict.
+    response.headers['X-Updated-At'] = comments.revision(_read_note(abs_path)[0])
     return response
 
 
@@ -157,27 +170,27 @@ def get_note_markdown_route(note_path):
 def save_note_markdown_route(note_path):
     """Replace the note with the request body (UTF-8 Markdown). Send the
     X-Updated-At value from GET as X-Expected-Updated-At to get a 409 instead
-    of overwriting a change made in the meantime."""
+    of overwriting a change made in the meantime. Comments are kept as they are
+    on disk; they only change through the comment routes."""
     abs_path = _existing_note_abs(note_path)
     expected = request.headers.get('X-Expected-Updated-At')
     # An agent must prove it read the current content before replacing it.
     if expected is None and g.role == ROLE_AGENT:
         return jsonify({'error': 'X-Expected-Updated-At header is required'}), 428
-    if expected is not None:
-        current_mtime = os.path.getmtime(abs_path)
-        if expected != repr(current_mtime):
-            return jsonify({'error': 'conflict', 'updated_at': current_mtime}), 409
     try:
         text = request.get_data().decode('utf-8-sig')
     except UnicodeDecodeError:
         return jsonify({'error': 'body must be UTF-8 text'}), 400
 
-    text = text.replace('\r\n', '\n').replace('\r', '\n')
-    if g.role == ROLE_AGENT:
-        versions.backup_before_agent_write(_notes_root(), note_path, _read_note_text(abs_path), text)
-    with open(abs_path, 'w', encoding='utf-8') as f:
-        f.write(text)
-    return jsonify({'ok': True, 'updated_at': os.path.getmtime(abs_path)})
+    new_body = comments.split(text.replace('\r\n', '\n').replace('\r', '\n'))[0]
+    with _write_lock:
+        body, found = _read_note(abs_path)
+        if expected is not None and expected != comments.revision(body):
+            return jsonify({'error': 'conflict', 'updated_at': os.path.getmtime(abs_path)}), 409
+        if g.role == ROLE_AGENT:
+            versions.backup_before_agent_write(_notes_root(), note_path, body, new_body)
+        _write_note(abs_path, new_body, found)
+        return jsonify({'ok': True, 'updated_at': os.path.getmtime(abs_path)})
 
 
 @api_bp.route('/notes/<path:note_path>/images', methods=['POST'])
@@ -229,6 +242,16 @@ def _read_note_text(abs_path):
         return f.read()
 
 
+def _read_note(abs_path):
+    """(body, comments) of a note."""
+    return comments.split(_read_note_text(abs_path))
+
+
+def _write_note(abs_path, body, found):
+    with open(abs_path, 'w', encoding='utf-8') as f:
+        f.write(comments.join(body, found))
+
+
 def _text_from_blocks(raw_blocks):
     blocks = [markdown_blocks.Block.from_dict(b) for b in raw_blocks]
     return markdown_blocks.blocks_to_markdown(blocks)
@@ -252,7 +275,7 @@ def create_version_route(note_path):
             return jsonify({'error': '"blocks" must be a list of blocks'}), 400
         text = _text_from_blocks(data['blocks'])
     else:
-        text = _read_note_text(abs_path)
+        text = _read_note(abs_path)[0]
     version = versions.create_version(_notes_root(), note_path, text, label=label)
     return jsonify({'version': version}), 201
 
@@ -289,18 +312,89 @@ def restore_version_route(note_path, version_id):
     root = _notes_root()
     version = versions.read_version(root, note_path, version_id)
     data = request.get_json(force=True, silent=True) or {}
-    if 'blocks' in data:
-        if not _is_block_list(data['blocks']):
-            return jsonify({'error': '"blocks" must be a list of blocks'}), 400
-        current_text = _text_from_blocks(data['blocks'])
-    else:
-        current_text = _read_note_text(abs_path)
-    backup = versions.create_version(
-        root, note_path, current_text,
-        label='還原前自動備份', kind=versions.KIND_BACKUP)
-    try:
-        with open(abs_path, 'w', encoding='utf-8') as f:
-            f.write(version['text'])
-    except OSError as e:
-        return jsonify({'error': 'Failed to restore note: %s' % (e,)}), 500
-    return jsonify({'ok': True, 'backup': backup, 'updated_at': os.path.getmtime(abs_path)})
+    if 'blocks' in data and not _is_block_list(data['blocks']):
+        return jsonify({'error': '"blocks" must be a list of blocks'}), 400
+    with _write_lock:
+        current_body, found = _read_note(abs_path)
+        if 'blocks' in data:
+            current_body = _text_from_blocks(data['blocks'])
+        backup = versions.create_version(
+            root, note_path, current_body,
+            label='還原前自動備份', kind=versions.KIND_BACKUP)
+        try:
+            # Versions hold the body only; today's comments stay.
+            _write_note(abs_path, comments.split(version['text'])[0], found)
+        except OSError as e:
+            return jsonify({'error': 'Failed to restore note: %s' % (e,)}), 500
+        return jsonify({'ok': True, 'backup': backup, 'updated_at': os.path.getmtime(abs_path)})
+
+
+def _comment_field(data, name, limit, required=True):
+    value = data.get(name, '')
+    if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
+        return None
+    return value.replace('\r\n', '\n').replace('\r', '\n')
+
+
+@api_bp.route('/notes/<path:note_path>/comments', methods=['GET'])
+def list_comments_route(note_path):
+    found = _read_note(_existing_note_abs(note_path))[1]
+    return jsonify({'comments': found, 'comments_revision': comments.comments_revision(found)})
+
+
+@api_bp.route('/notes/<path:note_path>/comments', methods=['POST'])
+def create_comment_route(note_path):
+    abs_path = _existing_note_abs(note_path)
+    data = request.get_json(force=True, silent=True)
+    data = data if isinstance(data, dict) else {}
+    quote = _comment_field(data, 'quote', comments.MAX_QUOTE)
+    prefix = _comment_field(data, 'prefix', comments.MAX_PREFIX, required=False)
+    text = _comment_field(data, 'text', comments.MAX_TEXT)
+    if quote is None or prefix is None or text is None:
+        return jsonify({'error': '"quote" and "text" are required strings within the length limits'}), 400
+    comment = comments.new_comment(g.role, quote, prefix, text)
+    with _write_lock:
+        body, found = _read_note(abs_path)
+        _write_note(abs_path, body, found + [comment])
+    return jsonify({'comment': comment}), 201
+
+
+def _change_comment(note_path, comment_id, change):
+    """Apply `change(list, index)` to one comment. The agent token may only
+    touch comments written by an agent."""
+    abs_path = _existing_note_abs(note_path)
+    with _write_lock:
+        body, found = _read_note(abs_path)
+        for index, comment in enumerate(found):
+            if comment['id'] == comment_id:
+                break
+        else:
+            return jsonify({'error': 'Comment not found: %r' % (comment_id,)}), 404
+        if g.role == ROLE_AGENT and found[index]['by'] != ROLE_AGENT:
+            return jsonify({'error': 'agents may only change their own comments'}), 403
+        response = change(found, index)
+        _write_note(abs_path, body, found)
+    return response
+
+
+@api_bp.route('/notes/<path:note_path>/comments/<comment_id>', methods=['PATCH'])
+def update_comment_route(note_path, comment_id):
+    data = request.get_json(force=True, silent=True)
+    text = _comment_field(data if isinstance(data, dict) else {}, 'text', comments.MAX_TEXT)
+    if text is None:
+        return jsonify({'error': '"text" is required'}), 400
+
+    def change(found, index):
+        found[index]['text'] = text
+        return jsonify({'comment': found[index]})
+
+    return _change_comment(note_path, comment_id, change)
+
+
+@api_bp.route('/notes/<path:note_path>/comments/<comment_id>', methods=['DELETE'])
+def delete_comment_route(note_path, comment_id):
+    def change(found, index):
+        del found[index]
+        return '', 204
+
+    return _change_comment(note_path, comment_id, change)

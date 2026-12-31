@@ -61,12 +61,40 @@ window.NotesApi = (function () {
     return request('api/notes/' + encodeURI(path) + '/meta', { method: 'GET' });
   }
 
-  function saveNote(path, blocks, expectedUpdatedAt) {
+  function saveNote(path, blocks, expectedRevision) {
     return request('api/notes/' + encodeURI(path), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ blocks: blocks, expected_updated_at: expectedUpdatedAt }),
+      body: JSON.stringify({ blocks: blocks, expected_revision: expectedRevision }),
     });
+  }
+
+  function commentsUrl(path) {
+    return 'api/notes/' + encodeURI(path) + '/comments';
+  }
+
+  function listComments(path) {
+    return request(commentsUrl(path), { method: 'GET' });
+  }
+
+  function addComment(path, quote, prefix, text) {
+    return request(commentsUrl(path), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quote: quote, prefix: prefix, text: text }),
+    });
+  }
+
+  function updateComment(path, commentId, text) {
+    return request(commentsUrl(path) + '/' + encodeURIComponent(commentId), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: text }),
+    });
+  }
+
+  function deleteComment(path, commentId) {
+    return request(commentsUrl(path) + '/' + encodeURIComponent(commentId), { method: 'DELETE' });
   }
 
   function versionsUrl(path) {
@@ -122,6 +150,10 @@ window.NotesApi = (function () {
     getNote: getNote,
     getNoteMeta: getNoteMeta,
     saveNote: saveNote,
+    listComments: listComments,
+    addComment: addComment,
+    updateComment: updateComment,
+    deleteComment: deleteComment,
     listVersions: listVersions,
     createVersion: createVersion,
     getVersion: getVersion,
